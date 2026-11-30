@@ -1,0 +1,22 @@
+# Pattern for one service: copy this folder, change the name and the image.
+# Then in k8s/dev/kustomization.yaml add "../services/<name>" under resources and an images: entry
+# {name: nextstep-<name>-service, newName: ghcr.io/openphc/nextstep-<name>-service, newTag: latest}. CI's bump-tag.sh edits that entry.
+# The folder name is the short service name (journey); the image is the repo name (nextstep-journey-service).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base/service
+labels:
+  - pairs: {app.kubernetes.io/name: journey-service}
+    includeSelectors: true
+patches:
+  - target: {kind: Deployment, name: service}
+    patch: |-
+      - {op: replace, path: /metadata/name, value: journey-service}
+      - {op: replace, path: /spec/template/spec/containers/0/name, value: journey-service}
+  - target: {kind: Service, name: service}
+    patch: |-
+      - {op: replace, path: /metadata/name, value: journey-service}
+images:
+  - name: service-image
+    newName: nextstep-journey-service     # a unique placeholder; k8s/dev/kustomization.yaml maps it to ghcr.io/openphc/nextstep-journey-service

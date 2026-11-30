@@ -1,0 +1,19 @@
+# Tell Argo CD to keep the dev environment equal to k8s/dev in Git.
+# The repository is public, so Argo CD needs no credentials to read it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nextstep-dev
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/openphc/nextstep-deploy.git
+    targetRevision: main
+    path: k8s/dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: nextstep-dev
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=true]

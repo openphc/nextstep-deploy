@@ -1,0 +1,22 @@
+# Dev environment. Argo CD syncs this folder. Each service repo's CI changes only its own image tag below
+# (ci/bump-tag.sh, through the reusable workflow), so a merged change reaches dev with no manual step.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: nextstep-dev
+resources:
+  - postgres.yaml
+  - migrate-job.yaml
+  - common-config.yaml
+  - rabbitmq.yaml
+  - rabbitmq-topology-job.yaml
+  # Add each service when its first image exists, for example:
+  #   - ../services/journey                (see README, "Add a service")
+configMapGenerator:
+  - name: rabbitmq-topology-script
+    files: [rabbitmq/declare-topology.sh]
+generatorOptions:
+  disableNameSuffixHash: true      # the Job mounts it by name; Argo CD re-runs the Job on every sync anyway
+images:
+  - name: nextstep-db-migrate
+    newName: ghcr.io/openphc/nextstep-database   # built by the nextstep-database repo
+    newTag: latest

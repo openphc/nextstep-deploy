@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nextstep-common
+data:
+  SPRING_PROFILES_ACTIVE: dev
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: open_phc
+  DB_USER: postgres
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"

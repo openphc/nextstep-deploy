@@ -1,0 +1,45 @@
+# Dev PostgreSQL on the existing server. On GKE this is replaced by Cloud SQL (see MOVE_TO_GKE.md).
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  annotations: {argocd.argoproj.io/sync-wave: "0"}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/name: postgres}
+  ports: [{name: pg, port: 5432}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  annotations: {argocd.argoproj.io/sync-wave: "0"}
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: postgres}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: postgres}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:18-alpine
+          ports: [{name: pg, containerPort: 5432}]
+          env:
+            - {name: POSTGRES_DB, value: open_phc}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: nextstep-db, key: password}}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          readinessProbe:
+            exec: {command: [pg_isready, -U, postgres, -d, open_phc]}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+          volumeMounts: [{name: data, mountPath: /var/lib/postgresql/data}]
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 10Gi}}

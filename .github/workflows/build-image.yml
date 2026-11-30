@@ -1,0 +1,75 @@
+# Reusable workflow. Every Next Step repo calls it to build its image, push it to ghcr.io/openphc/<repo>, and
+# point dev at the new image by editing the tag in this repo (Argo CD then deploys). Called like:
+#   jobs:
+#     image:
+#       uses: openphc/nextstep-deploy/.github/workflows/build-image.yml@main
+#       with: {image: nextstep-journey-service}
+#       secrets: {DEPLOY_REPO_TOKEN: "${{ secrets.DEPLOY_REPO_TOKEN }}"}
+# DEPLOY_REPO_TOKEN: a fine-grained token (or GitHub App token) with write access to contents of
+# openphc/nextstep-deploy only, stored as a secret in each calling repo (or once as an organisation secret).
+name: build-image
+on:
+  workflow_call:
+    inputs:
+      image:      {description: "Repository name, used as the image name", required: true, type: string}
+      dockerfile: {required: false, type: string, default: Dockerfile}
+      context:    {required: false, type: string, default: "."}
+    secrets:
+      DEPLOY_REPO_TOKEN: {required: true}
+    outputs:
+      tag: {description: "Image tag (first 12 characters of the commit)", value: "${{ jobs.image.outputs.tag }}"}
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.vars.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: vars
+        run: echo "tag=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ inputs.context }}
+          file: ${{ inputs.dockerfile }}
+          push: true
+          tags: ghcr.io/openphc/${{ inputs.image }}:${{ steps.vars.outputs.tag }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  point-dev-at-it:
+    needs: image
+    runs-on: ubuntu-latest
+    concurrency: {group: nextstep-deploy-bump, cancel-in-progress: false}   # one edit of the deploy repo at a time
+    env:
+      IMAGE: ${{ inputs.image }}
+      TAG: ${{ needs.image.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: openphc/nextstep-deploy
+          token: ${{ secrets.DEPLOY_REPO_TOKEN }}
+      - name: Set the new tag
+        run: ci/bump-tag.sh "$IMAGE" "$TAG"
+      - name: Commit and push (retry if another service pushed first)
+        run: |
+          git config user.name  "nextstep-ci"
+          git config user.email "nextstep-ci@users.noreply.github.com"
+          git diff --quiet && { echo "nothing to change"; exit 0; }
+          git commit -am "dev: ${IMAGE} ${TAG}"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep $((i * 3))
+          done
+          echo "could not push after 3 tries" >&2; exit 1

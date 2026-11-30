@@ -1,0 +1,29 @@
+# Runs the database migrations on every sync, after PostgreSQL is up (wave 0) and before the
+# services start (wave 2). migrate.sh skips what was already applied, so a repeat is harmless.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-migrate
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 4
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      initContainers:
+        - name: wait-for-db
+          image: postgres:18-alpine
+          command: [sh, -c, "until pg_isready -h postgres -U postgres -d open_phc; do sleep 2; done"]
+      containers:
+        - name: migrate
+          image: nextstep-db-migrate
+          env:
+            - {name: PGHOST, value: postgres}
+            - {name: PGDATABASE, value: open_phc}
+            - {name: PGUSER, value: postgres}
+            - name: PGPASSWORD
+              valueFrom: {secretKeyRef: {name: nextstep-db, key: password}}

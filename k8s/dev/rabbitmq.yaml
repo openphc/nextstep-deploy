@@ -1,0 +1,52 @@
+# Dev RabbitMQ on the existing server (OPHC-27, OPHC-41). Single node. Prod uses three nodes for quorum
+# queues and may be managed instead of self-run (to confirm with the UHIS team).
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+  annotations: {argocd.argoproj.io/sync-wave: "0"}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/name: rabbitmq}
+  ports:
+    - {name: amqp, port: 5672}
+    - {name: management, port: 15672}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: rabbitmq
+  annotations: {argocd.argoproj.io/sync-wave: "0"}
+spec:
+  serviceName: rabbitmq
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: rabbitmq}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: rabbitmq}
+    spec:
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:3.13-management-alpine      # pin to the version UHIS runs once known
+          ports:
+            - {name: amqp, containerPort: 5672}
+            - {name: management, containerPort: 15672}
+          env:
+            - name: RABBITMQ_DEFAULT_USER
+              valueFrom: {secretKeyRef: {name: nextstep-rabbitmq, key: user}}
+            - name: RABBITMQ_DEFAULT_PASS
+              valueFrom: {secretKeyRef: {name: nextstep-rabbitmq, key: password}}
+          readinessProbe:
+            exec: {command: [rabbitmq-diagnostics, -q, ping]}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}
+          volumeMounts: [{name: data, mountPath: /var/lib/rabbitmq}]
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 2Gi}}

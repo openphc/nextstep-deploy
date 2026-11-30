@@ -1,0 +1,29 @@
+# Declares the queues after RabbitMQ is up (wave 0) and before the services start (wave 2).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rabbitmq-topology
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: declare
+          image: curlimages/curl:8.11.1
+          command: [sh, /scripts/declare-topology.sh]
+          env:
+            - {name: RABBITMQ_HOST, value: rabbitmq}
+            - name: RABBITMQ_USER
+              valueFrom: {secretKeyRef: {name: nextstep-rabbitmq, key: user}}
+            - name: RABBITMQ_PASSWORD
+              valueFrom: {secretKeyRef: {name: nextstep-rabbitmq, key: password}}
+          volumeMounts: [{name: scripts, mountPath: /scripts}]
+      volumes:
+        - name: scripts
+          configMap: {name: rabbitmq-topology-script}
