@@ -1,4 +1,3 @@
-# Copy to <service repo>/.github/workflows/ci.yml and change `image:` to the repo name.
 # Both jobs are skipped while the repo has no pom.xml, so a new empty repo shows no red build.
 name: ci
 on:
@@ -9,8 +8,18 @@ permissions:
   contents: read
   packages: write
 jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.d.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: d
+        run: |
+          if [ -f pom.xml ]; then echo "code=true" >> "$GITHUB_OUTPUT"; else echo "code=false" >> "$GITHUB_OUTPUT"; fi
   test:
-    if: ${{ hashFiles('pom.xml') != '' }}      # skipped until the repo has code
+    needs: detect
+    if: needs.detect.outputs.code == 'true'      # skipped until the repo has code
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,8 +27,8 @@ jobs:
         with: {distribution: temurin, java-version: "25", cache: maven}
       - run: mvn -B verify
   image:
-    needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [detect, test]
+    if: needs.detect.outputs.code == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     uses: openphc/nextstep-deploy/.github/workflows/build-image.yml@main
     with:
       image: nextstep-journey-service          # CHANGE: this repo's name
