@@ -19,4 +19,4 @@ generatorOptions:
 images:
   - name: nextstep-db-migrate
     newName: ghcr.io/openphc/nextstep-database   # built by the nextstep-database repo
-    newTag: latest
+    newTag: 7f825636b439
